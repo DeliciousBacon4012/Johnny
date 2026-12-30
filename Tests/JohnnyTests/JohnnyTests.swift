@@ -100,3 +100,21 @@ extension JohnnyTests {
         XCTAssertEqual(Paths.apps(in: drive).map(\.lastPathComponent), ["Game.EXE"])
     }
 }
+
+extension JohnnyTests {
+    func testGraphicsProbe() async throws {
+        guard ProcessInfo.processInfo.environment["JOHNNY_LAB"] == "1" else {
+            throw XCTSkip("Set JOHNNY_LAB=1 to test graphics drivers.")
+        }
+        for c in Component.allCases { try await c.install { print($0) } }
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let probe = GraphicsProbe(
+            wine: Component.wine.location, executable: root.appending(path: "Diagnostics/GraphicsCheck.exe"))
+        let report = try await probe.run { print($0) }
+        print(report.summary)
+        XCTAssertEqual(report.values["dxvk.ps5"], "1")
+        XCTAssertNotNil(report.values["vk.vulkan"])
+        if report.values["12.model"] == "60" { XCTAssertEqual(report.values["12.compute6"], "1") }
+    }
+}

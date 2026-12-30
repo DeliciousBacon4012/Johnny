@@ -4,7 +4,9 @@ import SwiftUI
     weak var store: Store?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let store, !store.jobs.isEmpty || !store.copying.isEmpty || store.installTask != nil else {
+        guard let store,
+            store.lab.running || !store.jobs.isEmpty || !store.copying.isEmpty || store.installTask != nil
+        else {
             return .terminateNow
         }
         let alert = NSAlert()
@@ -61,6 +63,7 @@ struct Home: View {
     var title: String {
         switch s.selection {
         case .bottle: s.current.name
+        case .lab: "Graphics Lab"
         case .recent: "Recently Played"
         case .favorites: "Favorites"
         default: "Library"
@@ -114,6 +117,9 @@ struct Home: View {
                 } header: {
                     Text("Bottles")
                 }
+                Section("Tools") {
+                    Label("Graphics Lab", systemImage: "cube.transparent.fill").tag(Page.lab)
+                }
             }
             .navigationSplitViewColumnWidth(min: 175, ideal: 215, max: 300)
             .safeAreaInset(edge: .bottom) {
@@ -152,8 +158,12 @@ struct Home: View {
                             }.padding(12).background(.quaternary, in: .rect(cornerRadius: 14))
                         }
                     }
-                    if let b = bottle { bottleBar(b) }
-                    content
+                    if s.selection == .lab {
+                        LabView()
+                    } else {
+                        if let b = bottle { bottleBar(b) }
+                        content
+                    }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 22)
                 .frame(maxWidth: 1400, alignment: .leading).frame(maxWidth: .infinity)
@@ -162,26 +172,28 @@ struct Home: View {
             }
             .navigationTitle(title)
             .toolbar {
-                ToolbarItemGroup {
-                    Menu {
-                        Button("Run Installer…", systemImage: "shippingbox") { s.choose(true) }
-                        Button("Add Program…", systemImage: "plus.app") { s.choose(false) }
-                        Button("New Bottle…", systemImage: "cube") { newBottle() }
-                    } label: {
-                        Label("Add", systemImage: "plus")
-                    }.menuIndicator(.hidden)
-                    Menu {
-                        Picker("View", selection: $rows) {
-                            Label("Gallery", systemImage: "square.grid.2x2").tag(false)
-                            Label("List", systemImage: "list.bullet").tag(true)
-                        }
-                        if s.selection != .recent {
-                            Picker("Sort By", selection: $sort) {
-                                ForEach(["Name", "Last Played", "Most Played"], id: \.self) { Text($0) }
+                if s.selection != .lab {
+                    ToolbarItemGroup {
+                        Menu {
+                            Button("Run Installer…", systemImage: "shippingbox") { s.choose(true) }
+                            Button("Add Program…", systemImage: "plus.app") { s.choose(false) }
+                            Button("New Bottle…", systemImage: "cube") { newBottle() }
+                        } label: {
+                            Label("Add", systemImage: "plus")
+                        }.menuIndicator(.hidden)
+                        Menu {
+                            Picker("View", selection: $rows) {
+                                Label("Gallery", systemImage: "square.grid.2x2").tag(false)
+                                Label("List", systemImage: "list.bullet").tag(true)
                             }
+                            if s.selection != .recent {
+                                Picker("Sort By", selection: $sort) {
+                                    ForEach(["Name", "Last Played", "Most Played"], id: \.self) { Text($0) }
+                                }
+                            }
+                        } label: {
+                            Label("View", systemImage: rows ? "list.bullet" : "square.grid.2x2")
                         }
-                    } label: {
-                        Label("View", systemImage: rows ? "list.bullet" : "square.grid.2x2")
                     }
                 }
             }
@@ -200,9 +212,11 @@ struct Home: View {
                 hovering = $0
             }
         }
-        .onChange(of: s.selection) { s.search = "" }
+        .onChange(of: s.selection) { old, _ in if old != .lab { s.search = "" } }
+        .onChange(of: s.search) { if s.selection == .lab && !s.search.isEmpty { s.selection = .library } }
         .sheet(item: $store.sheet) { item in
             switch item {
+            case .profile(let p): GraphicsEditor(program: p, profile: p.profile ?? GameProfile())
             case .bottle(let b): BottleEditor(b: b)
             case .program(let p, let install): ProgramEditor(p: p, installer: install)
             case .scan(let id, let files): ScanView(id: id, files: files)
@@ -395,6 +409,9 @@ struct Home: View {
                     controls(p)
                 }
                 Spacer()
+                if let profile = p.profile {
+                    Text(profile.path.title).font(.headline).foregroundStyle(.white.opacity(0.85))
+                }
                 Text(p.name).font(.system(size: 46, weight: .bold, design: .rounded)).lineLimit(1)
                     .minimumScaleFactor(0.55)
                 Text(p.sample ? "Catch the stars. Dodge the meteors." : bottleName(p)).font(.title3)
@@ -462,6 +479,10 @@ struct Home: View {
         }.font(.title3)
     }
     @ViewBuilder func options(_ p: Program) -> some View {
+        if p.file.pathExtension.lowercased() == "exe" {
+            Button("Game Graphics…", systemImage: "slider.horizontal.3") { s.sheet = .profile(p) }
+                .disabled(s.jobs[p.bottle] != nil)
+        }
         Button("Edit Program…", systemImage: "pencil") { s.sheet = .program(p, false) }
         Button("Show in Finder", systemImage: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting([p.file])

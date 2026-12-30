@@ -27,6 +27,24 @@ Select **Play** on Starfall, a small Windows game included to check your setup. 
 
 **Only run programs you trust.** Bottles separate Windows configuration and installed files. Wine programs run with your Mac account’s access and can reach files outside their C drive, including through the Z drive. A bottle is not a security sandbox.
 
+## New in 0.2
+
+**Graphics Lab** checks the graphics stack in a disposable Wine bottle. Compare runtime and DXVK feature levels, compile a Direct3D 11 pixel shader, run a Direct3D 12 compute shader and check Windows Vulkan and DXR. Copy Report includes device and driver results, with no game paths or launch arguments. **Ray Studio** is a separate interactive Metal scene with adjustable lighting and reflections. [How the tests work](Diagnostics/README.md).
+
+Open a game’s **… → Game Graphics** to override the bottle for that shortcut. The default inherits the bottle unchanged.
+
+| Profile | What Johnny changes |
+| --- | --- |
+| Direct3D 10 / 11 | Uses DXVK with optional FPS cap, performance overlay, anisotropic filtering, one queued frame and experimental async shader compilation |
+| Direct3D 12 | Selects Wine’s D3D12 and DXGI loaders |
+| Windows Vulkan | Selects Wine’s Vulkan loader for games with a Vulkan renderer |
+| Wine · OpenGL | Uses the OpenGL renderer for WineD3D |
+| Runtime default | Leaves API selection to the Wine build, including custom runtimes |
+
+Choose the API inside the game as well. Compatible Unreal Engine games can optionally receive `-dx11`, `-dx12` or `-vulkan`. Existing explicit API arguments take precedence. A profile cannot add a missing renderer to a game. Async shaders may cause temporarily missing objects. Custom DXVK configuration replaces the game’s dxvk.conf only for that launch.
+
+For an upgrade, close Johnny and replace the app bundle. Version 0.2 reads existing 0.1 libraries without rewriting them at launch. Keep a backup of Application Support before switching to older builds.
+
 ## Compatibility and settings
 
 | Renderer | When to try it |
@@ -39,7 +57,7 @@ In **Bottle Settings**, adjust Retina mode, Windows scaling, logging, DLL overri
 
 Johnny tracks one active launch per bottle and waits for background Wine processes. You can use different bottles at the same time. **Stop** ends the bottle’s Wine server and can lose unsaved work. The latest and previous launch logs are local. Review logs for personal paths or private data before sharing them.
 
-Game compatibility depends on Wine, the renderer and the game. Direct3D 12, kernel anti-cheat, DRM and third-party game launchers are unverified. Johnny does not ship a Windows license, proprietary graphics components, storefronts or third-party games.
+Game compatibility depends on Wine, the renderer and the game. Direct3D 12 compute and Vulkan device creation have been tested on one M2 Max with managed Wine. DirectX Raytracing was unavailable there. Kernel anti-cheat, DRM, third-party launchers and commercial game performance remain unverified. Johnny does not ship a Windows license, proprietary graphics components, storefronts or third-party games.
 
 ## Storage and runtimes
 
@@ -52,10 +70,11 @@ For DXVK, Johnny checks the bottle’s existing 32- and 64-bit D3D11 and D3D10Co
 ## Development
 
 - `swift test` runs local tests without downloading a runtime.
+- `JOHNNY_LAB=1 swift test` runs real driver tests. See [Diagnostics](Diagnostics/README.md) for probe source, rebuild steps and extension guidance.
 - `JOHNNY_SMOKE=1 swift test` also downloads missing components and runs Starfall in a temporary bottle on a logged-in Mac. It checks simulated steering, Direct3D swap-chain presentation and a pixel readback with each renderer.
 - [Starfall.c](Sample/Starfall.c) is the complete source for the included x86-64 Windows sample. To rebuild the checked-in executable, run `Scripts/game.sh` with Zig 0.13.0 on PATH or set `ZIG` to the compiler path.
 - [Scripts/Icon.swift](Scripts/Icon.swift) draws the app icon. [Artwork.swift](Sources/Johnny/Artwork.swift) draws the default cover with SwiftUI Canvas.
 
 ## License
 
-Johnny and Starfall source are [MIT licensed](LICENSE). See the [MinGW](Sample/MinGW-LICENSE.txt) and [Zig](Sample/Zig-LICENSE.txt) notices for the sample build. Wine and DXVK are separate downloads governed by their respective upstream licenses. This independent project includes no CrossOver code, resources or binaries.
+Johnny, GraphicsCheck and Starfall source are [MIT licensed](LICENSE). See the [MinGW](Sample/MinGW-LICENSE.txt) and [Zig](Sample/Zig-LICENSE.txt) notices for the sample build. Wine and DXVK are separate downloads governed by their respective upstream licenses. This independent project includes no CrossOver code, resources or binaries.

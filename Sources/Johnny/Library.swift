@@ -11,6 +11,7 @@ extension String {
 }
 
 enum Graphics: String, CaseIterable, Codable {
+    case runtime = "Runtime Default"
     case wine = "Wine · OpenGL"
     case dxvk = "DXVK · Vulkan"
     case vulkan = "Wine · Vulkan (Experimental)"
@@ -63,6 +64,7 @@ struct Program: Identifiable, Codable, Equatable {
     var artwork = ""
     var lastRun: Date?
     var launches = 0
+    var profile: GameProfile?
     var file: URL {
         sample
             ? Bundle.main.bundleURL.appending(path: "Contents/Resources/Starfall.exe") : URL(filePath: path)
@@ -72,7 +74,7 @@ struct Program: Identifiable, Codable, Equatable {
         if file.pathExtension.lowercased() == "msi" {
             return ["msiexec", "/i", "Z:" + file.path.replacingOccurrences(of: "/", with: "\\")] + args
         }
-        return [file.path] + args
+        return [file.path] + args + (profile?.extraArguments(existing: args) ?? [])
     }
     func cloned(in newID: UUID) -> Program {
         var result = self
@@ -97,6 +99,9 @@ struct Program: Identifiable, Codable, Equatable {
 }
 
 struct Library: Codable, Equatable {
+    // Version 1 had no schema field. Optional additions keep old libraries readable.
+    static let currentSchema = 2
+    var schema: Int? = currentSchema
     var bottles: [Bottle]
     var programs: [Program]
     static func initial() -> Library {
@@ -109,7 +114,11 @@ struct Library: Codable, Equatable {
     }
     static func load(_ file: URL) throws -> Library {
         guard FileManager.default.fileExists(atPath: file.path) else { return .initial() }
-        let result = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
+        var result = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
+        guard (result.schema ?? 1) <= currentSchema else {
+            throw Problem("This library needs a newer version of Johnny. Update the app to open it.")
+        }
+        result.schema = currentSchema
         let ids = Set(result.bottles.map(\.id))
         guard !ids.isEmpty, ids.count == result.bottles.count,
             Set(result.programs.map(\.id)).count == result.programs.count,

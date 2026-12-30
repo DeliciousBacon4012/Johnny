@@ -8,7 +8,7 @@ app=dist/Johnny.app
 mkdir -p "$app/Contents/"{MacOS,Resources} .build/Johnny.iconset
 cp "$bin/Johnny" "$app/Contents/MacOS/"
 cp Scripts/Info.plist "$app/Contents/"
-cp Sample/Starfall.exe Sample/*LICENSE.txt LICENSE "$app/Contents/Resources/"
+cp Sample/Starfall.exe Diagnostics/GraphicsCheck.exe Sample/*LICENSE.txt LICENSE "$app/Contents/Resources/"
 swift Scripts/Icon.swift .build/Johnny.iconset
 iconutil -c icns .build/Johnny.iconset -o "$app/Contents/Resources/Johnny.icns"
 codesign --force --sign - "$app"

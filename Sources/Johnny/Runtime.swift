@@ -80,6 +80,8 @@ enum Component: String, CaseIterable, Identifiable {
 struct Runner: Sendable {
     let wine: URL
     let bottle: Bottle
+    var profile: GameProfile? = nil
+    var configFile: URL { Paths.root.appending(path: "Launch/\(bottle.id).conf") }
     var prefix: URL { Paths.prefix(bottle.id) }
     var log: URL { Paths.log(bottle.id) }
     var server: URL { wine.deletingLastPathComponent().appending(path: "wineserver") }
@@ -120,7 +122,12 @@ struct Runner: Sendable {
             env["DXVK_LOG_PATH"] = log.deletingLastPathComponent().path
             env["DXVK_STATE_CACHE_PATH"] = prefix.path
             if bottle.fps > 0 { env["DXVK_FRAME_RATE"] = String(bottle.fps) }
-            if bottle.hud { env["DXVK_HUD"] = "fps,frametimes,devinfo" }
+            if bottle.hud { env["DXVK_HUD"] = "fps,frametimes,devinfo,compiler,pipelines" }
+            if let profile, !profile.dxvkConfig.isEmpty {
+                env["DXVK_CONFIG_FILE"] = "Z:" + configFile.path.replacingOccurrences(of: "/", with: "\\")
+            }
+        } else if bottle.graphics == .runtime {
+            if bottle.hud { env["MTL_HUD_ENABLED"] = "1" }
         } else {
             env["WINE_D3D_CONFIG"] = bottle.graphics == .wine ? "renderer=gl" : "renderer=vulkan"
             if bottle.graphics == .vulkan && bottle.hud { env["MTL_HUD_ENABLED"] = "1" }
@@ -132,6 +139,10 @@ struct Runner: Sendable {
         } else if FileManager.default.fileExists(atPath: prefix.appending(path: ".johnny-dxvk").path) {
             overrides.append("d3d11,d3d10core=b")
         }
+        // Request the selected runtime's own API entry points, even when a
+        // game ships its own loader. Runtime Default leaves this untouched.
+        if profile?.path == .direct12 { overrides.append("d3d12,dxgi=b") }
+        if profile?.path == .vulkan { overrides.append("vulkan-1=b") }
         if !bottle.overrides.clean.isEmpty { overrides.append(bottle.overrides.clean) }
         if !overrides.isEmpty { env["WINEDLLOVERRIDES"] = overrides.joined(separator: ";") }
         env.merge(try bottle.variables()) { _, custom in custom }
@@ -213,6 +224,12 @@ struct Runner: Sendable {
         }
         if bottle.graphics == .dxvk { try prepareDXVK() }
         guard !args.isEmpty else { return }
+        if let profile, !profile.dxvkConfig.isEmpty && bottle.graphics == .dxvk {
+            try fm.createDirectory(
+                at: configFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try profile.dxvkConfig.write(to: configFile, atomically: true, encoding: .utf8)
+        }
+        defer { if profile?.dxvkConfig.isEmpty == false { try? fm.removeItem(at: configFile) } }
         await status("Running")
         let code = try await Self.spawn(
             wine, args, env: environment(forGame: true), cwd: cwd ?? Paths.root, output: output)

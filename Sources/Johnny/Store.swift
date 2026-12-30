@@ -2,11 +2,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Page: Hashable {
-    case library, favorites, recent
+    case library, favorites, recent, lab
     case bottle(UUID)
 }
 
 enum Sheet: Identifiable {
+    case profile(Program)
     case bottle(Bottle)
     case program(Program, Bool)
     case scan(UUID, [URL])
@@ -15,6 +16,7 @@ enum Sheet: Identifiable {
     case help
     var id: String {
         switch self {
+        case .profile: "profile"
         case .bottle: "bottle"
         case .program: "program"
         case .scan: "scan"
@@ -33,6 +35,7 @@ struct Job {
 }
 
 @MainActor @Observable final class Store {
+    let lab = LabState()
     var library: Library
     var selection: Page? = .library
     var search = ""
@@ -213,7 +216,9 @@ struct Job {
         _ id: UUID, title: String, args: [String], cwd: URL? = nil, program: UUID? = nil,
         scanAfter: Bool = false
     ) {
-        guard !readOnly, let b = library.bottles.first(where: { $0.id == id }) else { return }
+        guard !readOnly, let original = library.bottles.first(where: { $0.id == id }) else { return }
+        let profile = library.programs.first(where: { $0.id == program })?.profile
+        let b = profile?.applied(to: original) ?? original
         guard !copying.contains(id), jobs[id] == nil else {
             error = "\(b.name) is busy. Close its Windows programs or use another bottle."
             return
@@ -245,7 +250,7 @@ struct Job {
             sheet = .setup(missing)
             return
         }
-        let runner = Runner(wine: wine, bottle: b)
+        let runner = Runner(wine: wine, bottle: b, profile: profile)
         jobs[id] = Job(title: title, runner: runner)
         Task {
             var succeeded = false
