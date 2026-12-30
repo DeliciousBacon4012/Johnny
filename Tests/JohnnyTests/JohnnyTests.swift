@@ -1,0 +1,102 @@
+import XCTest
+
+@testable import Johnny
+
+final class JohnnyTests: XCTestCase {
+    func testSmoke() async throws {
+        guard ProcessInfo.processInfo.environment["JOHNNY_SMOKE"] == "1" else {
+            throw XCTSkip("Set JOHNNY_SMOKE=1 for a real Wine run.")
+        }
+        let wine = Component.wine
+        for component in Component.allCases { try await component.install { print($0) } }
+        var b = Bottle(name: "Smoke")
+        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "Sample/Starfall.exe")
+        for renderer in [Graphics.dxvk, .wine, .vulkan] {
+            b.graphics = renderer
+            let runner = Runner(wine: wine.location, bottle: b)
+            print(runner.prefix.path)
+            try await runner.run([file.path, "--smoke"], cwd: Paths.root) { print($0) }
+        }
+        try FileManager.default.removeItem(at: Paths.prefix(b.id))
+        try FileManager.default.removeItem(at: Paths.log(b.id))
+        try? FileManager.default.removeItem(at: Paths.log(b.id).appendingPathExtension("previous"))
+    }
+
+    func testLibrary() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let library = Library.initial()
+        try library.save(file)
+        XCTAssertEqual(try Library.load(file), library)
+        try Data("{}".utf8).write(to: file)
+        XCTAssertThrowsError(try Library.load(file))
+    }
+
+    func testArguments() {
+        var p = Program(bottle: UUID(), name: "Test", path: "/tmp/Setup File.msi")
+        p.arguments = "VALUE=hello world\n$(touch BAD)"
+        XCTAssertEqual(
+            p.command, ["msiexec", "/i", #"Z:\tmp\Setup File.msi"#, "VALUE=hello world", "$(touch BAD)"])
+        p.path = "/tmp/Test Game.exe"
+        XCTAssertEqual(p.command.count, 3)
+    }
+
+    func testEnvironment() throws {
+        var b = Bottle(name: "Games")
+        b.graphics = .dxvk
+        b.hud = true
+        b.fps = 60
+        b.environment = "TEST=foo=bar"
+        let r = Runner(wine: Component.wine.location, bottle: b)
+        let env = try r.environment(forGame: true)
+        XCTAssertEqual(env["TEST"], "foo=bar")
+        XCTAssertEqual(env["WINEPREFIX"], Paths.prefix(b.id).path)
+        XCTAssertEqual(env["DXVK_FRAME_RATE"], "60")
+        XCTAssertNil(try r.environment(forGame: false)["TEST"])
+        for setting in ["WINEPREFIX=/tmp", "PATH=.", "DYLD_INSERT_LIBRARIES=bad", "BAD"] {
+            b.environment = setting
+            XCTAssertThrowsError(try b.variables())
+        }
+    }
+
+    func testChecksum() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("abc".utf8).write(to: file)
+        XCTAssertThrowsError(try Component.verify(file, checksum: "wrong"))
+        try Component.verify(
+            file, checksum: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
+}
+
+extension JohnnyTests {
+    func testCopyRemapsOnlyInternalFiles() {
+        let id = UUID()
+        let copy = UUID()
+        let path = "/drive_c/Program Files/Example/test.exe"
+        var p = Program(bottle: id, name: "A", path: Paths.prefix(id).path + path)
+        p.workingDirectory = Paths.prefix(id).path
+        p.artwork = "/tmp/cover.png"
+        p.launches = 5
+        let other = p.cloned(in: copy)
+        XCTAssertEqual(other.path, Paths.prefix(copy).path + path)
+        XCTAssertEqual(other.workingDirectory, Paths.prefix(copy).path)
+        XCTAssertEqual(other.artwork, p.artwork)
+        XCTAssertNotEqual(other.id, p.id)
+        XCTAssertEqual(other.launches, 0)
+    }
+
+    func testScanSkipsLinksAndUninstallers() throws {
+        let fm = FileManager.default
+        let drive = fm.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? fm.removeItem(at: drive) }
+        let folder = drive.appending(path: "Program Files/Test Game")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "Game.EXE")
+        try Data().write(to: file)
+        try Data().write(to: folder.appending(path: "unins000.exe"))
+        try fm.createSymbolicLink(at: folder.appending(path: "other.exe"), withDestinationURL: file)
+        XCTAssertEqual(Paths.apps(in: drive).map(\.lastPathComponent), ["Game.EXE"])
+    }
+}
