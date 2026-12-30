@@ -9,7 +9,8 @@ import SwiftUI
         }
         let alert = NSAlert()
         alert.messageText = "Quit while Johnny is working?"
-        alert.informativeText = "Quitting can interrupt setup or copying. Windows programs may keep running without session controls."
+        alert.informativeText =
+            "Quitting can interrupt setup or copying. Windows programs may keep running without session controls."
         alert.addButton(withTitle: "Keep Johnny Open")
         alert.addButton(withTitle: "Quit Anyway")
         return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
@@ -289,17 +290,24 @@ struct Home: View {
                     Text("Quick Actions").font(.title2.bold())
                     Spacer()
                     if bottle == nil {
-                        SettingsLink {
-                            HStack(spacing: 6) {
-                                Circle().fill(s.available ? Color.green : Color.orange).frame(
-                                    width: 7, height: 7)
-                                Text(
-                                    s.available
-                                        ? (s.custom.isEmpty ? "Wine 11.0 ready" : "Custom Wine ready")
-                                        : "Wine setup required")
-                            }
-                            .font(.callout).foregroundStyle(.secondary)
-                        }.buttonStyle(.plain).help("Runtime settings")
+                        if s.custom.isEmpty && !s.installed {
+                            Button("Set Up Wine…", systemImage: "arrow.down.circle") {
+                                s.pending = nil
+                                s.sheet = .setup([.wine])
+                            }.buttonStyle(.link).disabled(s.installTask != nil)
+                        } else {
+                            SettingsLink {
+                                HStack(spacing: 6) {
+                                    Circle().fill(s.available ? Color.green : Color.orange).frame(
+                                        width: 7, height: 7)
+                                    Text(
+                                        s.available
+                                            ? (s.custom.isEmpty ? "Wine 11.0 ready" : "Custom Wine ready")
+                                            : "Wine setup required")
+                                }
+                                .font(.callout).foregroundStyle(.secondary)
+                            }.buttonStyle(.plain).help("Runtime settings")
+                        }
                     }
                 }
                 HStack(spacing: 12) {
@@ -396,7 +404,9 @@ struct Home: View {
                 } label: {
                     Label("Play", systemImage: "play.fill").font(.headline).padding(.horizontal, 15)
                 }.buttonStyle(.glassProminent).tint(.white).foregroundStyle(.black).controlSize(.extraLarge)
-                    .disabled(s.jobs[p.bottle] != nil).padding(.top, 12)
+                    .background(.white.opacity(0.94), in: Capsule())
+                    .disabled(s.jobs[p.bottle] != nil).opacity(s.jobs[p.bottle] == nil ? 1 : 0.5)
+                    .padding(.top, 12)
             }.padding(28).foregroundStyle(.white).environment(\.colorScheme, .dark)
         }.frame(height: 300).clipShape(.rect(cornerRadius: 24)).contextMenu { options(p) }
     }
