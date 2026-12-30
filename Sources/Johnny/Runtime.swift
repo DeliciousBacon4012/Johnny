@@ -116,6 +116,11 @@ struct Runner: Sendable {
         env["WINEDEBUG"] = bottle.debug ? "+timestamp,+seh,+loaddll" : "fixme-all"
         env["MVK_CONFIG_LOG_LEVEL"] = "1"
         env["WINEDLLOVERRIDES"] = "winemenubuilder.exe="
+        // Wine and its server must agree on synchronization during boot, play and stop.
+        let variables = try bottle.variables()
+        for key in ["WINEESYNC", "WINEFSYNC", "WINEMSYNC", "ROSETTA_ADVERTISE_AVX"] {
+            env[key] = variables[key]
+        }
         guard forGame else { return env }
         let useDXVK = bottle.graphics == .dxvk
         if useDXVK {
@@ -145,7 +150,7 @@ struct Runner: Sendable {
         if profile?.path == .vulkan { overrides.append("vulkan-1=b") }
         if !bottle.overrides.clean.isEmpty { overrides.append(bottle.overrides.clean) }
         if !overrides.isEmpty { env["WINEDLLOVERRIDES"] = overrides.joined(separator: ";") }
-        env.merge(try bottle.variables()) { _, custom in custom }
+        env.merge(variables) { _, custom in custom }
         return env
     }
 

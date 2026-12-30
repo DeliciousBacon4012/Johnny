@@ -47,7 +47,7 @@ final class GraphicsTests: XCTestCase {
         try lib.save(file)
         let before = try Data(contentsOf: file)
         let updated = try Library.load(file)
-        XCTAssertEqual(updated.schema, 2)
+        XCTAssertEqual(updated.schema, Library.currentSchema)
         XCTAssertNil(updated.programs.first?.profile)
         XCTAssertEqual(try Data(contentsOf: file), before)
         lib.schema = 500

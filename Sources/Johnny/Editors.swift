@@ -27,9 +27,7 @@ struct BottleEditor: View {
             return "Choose a unique name."
         }
         do { _ = try b.variables() } catch { return error.localizedDescription }
-        if b.graphics == .dxvk && !s.custom.isEmpty {
-            return "DXVK requires managed Wine. Change the runtime in Settings."
-        }
+        do { _ = try b.runtime(defaultPath: s.custom) } catch { return error.localizedDescription }
         return nil
     }
     var body: some View {
@@ -48,6 +46,28 @@ struct BottleEditor: View {
                     }.pickerStyle(.segmented)
                 } footer: {
                     Text("A bottle has its own Windows drive and registry. Johnny creates it on first use.")
+                }
+                Section {
+                    LabeledContent("Wine") {
+                        if let path = b.runtimePath {
+                            Text(path).lineLimit(1).truncationMode(.middle).help(path)
+                        } else {
+                            Text("Use app settings")
+                        }
+                    }
+                    HStack {
+                        Button("Choose Executable…") {
+                            if let path = pick([]) {
+                                b.runtimePath = path
+                                b.graphics = .runtime
+                            }
+                        }
+                        if b.runtimePath != nil { Button("Use App Settings") { b.runtimePath = nil } }
+                    }
+                } footer: {
+                    Text(
+                        "Choose wine or wine64 for this bottle only. Duplicate an existing bottle before switching builds."
+                    )
                 }
                 Section("Graphics") {
                     Picker("Renderer", selection: $b.graphics) {
@@ -84,7 +104,7 @@ struct BottleEditor: View {
                 s.sheet = nil
                 s.save(b)
             }
-        }.frame(width: 510, height: 580)
+        }.frame(width: 510, height: 640)
     }
 }
 

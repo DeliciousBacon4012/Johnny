@@ -60,6 +60,40 @@ final class JohnnyTests: XCTestCase {
         }
     }
 
+    func testBottleRuntime() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appending(path: UUID().uuidString + " local build")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let executable = folder.appending(path: "wine64")
+        let server = folder.appending(path: "wineserver")
+        var b = Bottle(name: "Local", graphics: .runtime)
+        XCTAssertEqual(try b.runtime(defaultPath: ""), Component.wine.location)
+        b.runtimePath = executable.path
+        try fm.createSymbolicLink(at: executable, withDestinationURL: URL(filePath: "/usr/bin/true"))
+        XCTAssertThrowsError(try b.runtime(defaultPath: ""))
+        try fm.createSymbolicLink(at: server, withDestinationURL: URL(filePath: "/usr/bin/true"))
+        XCTAssertEqual(try b.runtime(defaultPath: "/missing/wine"), executable)
+        b.environment = "WINEESYNC=1\nROSETTA_ADVERTISE_AVX=1\nGAME_ONLY=1"
+        let runner = Runner(wine: try b.runtime(defaultPath: ""), bottle: b)
+        XCTAssertEqual(runner.server, server)
+        for game in [false, true] {
+            let env = try runner.environment(forGame: game)
+            XCTAssertEqual(env["WINEESYNC"], "1")
+            XCTAssertEqual(env["ROSETTA_ADVERTISE_AVX"], "1")
+            XCTAssertNil(env["WINE_D3D_CONFIG"])
+            XCTAssertEqual(env["GAME_ONLY"], game ? "1" : nil)
+        }
+        let library = Library(bottles: [b], programs: [])
+        let file = folder.appending(path: "Library.json")
+        try library.save(file)
+        XCTAssertEqual(try Library.load(file), library)
+        let dxvk = GameProfile(path: .dxvk).applied(to: b)
+        XCTAssertThrowsError(try dxvk.runtime(defaultPath: ""))
+        try fm.removeItem(at: executable)
+        XCTAssertThrowsError(try b.runtime(defaultPath: Component.wine.location.path))
+    }
+
     func testChecksum() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

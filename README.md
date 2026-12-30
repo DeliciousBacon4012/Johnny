@@ -27,6 +27,15 @@ Select **Play** on Starfall, a small Windows game included to check your setup. 
 
 **Only run programs you trust.** Bottles separate Windows configuration and installed files. Wine programs run with your Mac account’s access and can reach files outside their C drive, including through the Z drive. A bottle is not a security sandbox.
 
+## New in 0.2.1
+
+**Bottle Settings → Wine → Choose Executable** pins a local `wine` or `wine64` to one bottle. This is useful when one game needs a different runtime, such as an existing local Game Porting Toolkit installation. Other bottles and Graphics Lab continue to use the app's default. Johnny does not download or redistribute the toolkit.
+
+1. Create a fresh bottle or duplicate an existing one before changing Wine builds.
+2. Choose a trusted executable with a matching `wineserver` alongside it. Keep **Runtime Default** to use its built-in graphics libraries and **Bottle settings** in the game's graphics profile. Johnny's managed DXVK integration requires managed Wine.
+3. Use **Advanced** for environment settings your build requires. Johnny passes `WINEESYNC`, `WINEFSYNC`, `WINEMSYNC` and `ROSETTA_ADVERTISE_AVX` to setup and server commands as well as games.
+4. Keep the runtime in place. If it moves, select its new location. Johnny stops before opening that drive with a different build. **Use App Settings** removes the override.
+
 ## New in 0.2
 
 **Graphics Lab** checks the graphics stack in a disposable Wine bottle. Compare runtime and DXVK feature levels, compile a Direct3D 11 pixel shader, run a Direct3D 12 compute shader and check Windows Vulkan and DXR. Copy Report includes device and driver results, with no game paths or launch arguments. **Ray Studio** is a separate interactive Metal scene with adjustable lighting and reflections. [How the tests work](Diagnostics/README.md).
@@ -43,7 +52,7 @@ Open a game’s **… → Game Graphics** to override the bottle for that shortc
 
 Choose the API inside the game as well. Compatible Unreal Engine games can optionally receive `-dx11`, `-dx12` or `-vulkan`. Existing explicit API arguments take precedence. A profile cannot add a missing renderer to a game. Async shaders may cause temporarily missing objects. Custom DXVK configuration replaces the game’s dxvk.conf only for that launch.
 
-For an upgrade, close Johnny and replace the app bundle. Version 0.2 reads existing 0.1 libraries without rewriting them at launch. Keep a backup of Application Support before switching to older builds.
+For an upgrade, close Johnny and replace the app bundle. Version 0.2.1 reads 0.1 and 0.2 libraries without rewriting them at launch. Saving uses library format 3 so older builds cannot accidentally ignore a bottle’s Wine selection. Back up the Johnny folder before upgrading if you may need to roll back.
 
 ## Compatibility and settings
 

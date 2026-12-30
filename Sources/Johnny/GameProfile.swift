@@ -84,7 +84,10 @@ struct GraphicsEditor: View {
     let program: Program
     @State var profile: GameProfile
     var busy: Bool { store.jobs[program.bottle] != nil }
-    var unavailable: Bool { profile.path == .dxvk && !store.custom.isEmpty }
+    var unavailable: Bool {
+        let bottle = store.library.bottles.first { $0.id == program.bottle }
+        return profile.path == .dxvk && (bottle?.runtimePath != nil || !store.custom.isEmpty)
+    }
 
     var body: some View {
         VStack(spacing: 0) {

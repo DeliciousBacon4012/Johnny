@@ -29,6 +29,31 @@ struct Bottle: Identifiable, Codable, Equatable {
     var debug = false
     var overrides = ""
     var environment = ""
+    var runtimePath: String?
+
+    // Never silently open a pinned drive with a different Wine build.
+    func runtime(defaultPath: String) throws -> URL {
+        let path = runtimePath ?? defaultPath
+        if runtimePath == nil && path.isEmpty { return Component.wine.location }
+        let executable = URL(filePath: path)
+        let server = executable.deletingLastPathComponent().appending(path: "wineserver")
+        let fm = FileManager.default
+        guard path.hasPrefix("/"),
+            [executable, server].allSatisfy({
+                fm.isExecutableFile(atPath: $0.path)
+                    && (try? $0.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
+                        .isRegularFile) == true
+            })
+        else {
+            let location = runtimePath == nil ? "Settings" : "Bottle Settings"
+            throw Problem("Choose a working Wine executable with a matching wineserver in \(location).")
+        }
+        guard graphics != .dxvk else {
+            throw Problem(
+                "Johnny’s DXVK integration requires managed Wine. Choose Runtime Default for a custom build.")
+        }
+        return executable
+    }
 
     func variables() throws -> [String: String] {
         var values: [String: String] = [:]
@@ -100,7 +125,7 @@ struct Program: Identifiable, Codable, Equatable {
 
 struct Library: Codable, Equatable {
     // Version 1 had no schema field. Optional additions keep old libraries readable.
-    static let currentSchema = 2
+    static let currentSchema = 3
     var schema: Int? = currentSchema
     var bottles: [Bottle]
     var programs: [Program]

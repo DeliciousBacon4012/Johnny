@@ -223,21 +223,13 @@ struct Job {
             error = "\(b.name) is busy. Close its Windows programs or use another bottle."
             return
         }
-        guard
-            custom.isEmpty
-                || (available
-                    && FileManager.default.isExecutableFile(
-                        atPath: wine.deletingLastPathComponent().appending(path: "wineserver").path))
-        else {
-            error = "In Settings, select Wine with a matching wineserver in the same directory."
-            return
-        }
-        guard custom.isEmpty || b.graphics != .dxvk else {
-            error = "Select managed Wine in Settings to use DXVK."
+        let executable: URL
+        do { executable = try b.runtime(defaultPath: custom) } catch {
+            self.error = error.localizedDescription
             return
         }
         var missing: [Component] = []
-        if !available { missing.append(.wine) }
+        if executable == Component.wine.location && !Component.wine.ready { missing.append(.wine) }
         if b.graphics == .dxvk && !Component.dxvk.ready { missing.append(.dxvk) }
         if !missing.isEmpty {
             guard installTask == nil else {
@@ -250,7 +242,7 @@ struct Job {
             sheet = .setup(missing)
             return
         }
-        let runner = Runner(wine: wine, bottle: b, profile: profile)
+        let runner = Runner(wine: executable, bottle: b, profile: profile)
         jobs[id] = Job(title: title, runner: runner)
         Task {
             var succeeded = false
